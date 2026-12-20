@@ -1,8 +1,12 @@
 import json, re, hashlib, time, pathlib, datetime as dt
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
 from config import SOURCES, CITIES, MAX_PAGES
+try:
+    from config import AGENTS
+except ImportError:
+    AGENTS = []
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HEADERS = {
@@ -192,6 +196,83 @@ def scrape(src):
     return rows
 
 
+
+# ---------- estate-agent websites ----------
+HOUSE = re.compile(r"(einfamilien|zweifamilien|mehrfamilien|doppelhaus|doppelhaushälfte|reihen\w*haus|haus|häuser|bungalow|villa|landhaus|hofstelle|resthof)", re.I)
+FLAT = re.compile(r"(wohnung|apartment|penthouse|maisonette|garage|stellplatz|büro|gewerbe|lager|praxis|grundstück|baugrundstück)", re.I)
+KEEP = re.compile(r"(kauf|miet|angebot|objekt|immobilie|haus|häuser|haeuser|bestand|portfolio|aktuell)", re.I)
+SKIP = re.compile(r"(impressum|datenschutz|kontakt|bewert|verkaufen|team|über-uns|ueber|karriere|blog|ratgeber|agb|jobs|presse|news|wertermittlung|suchprofil|login|cookie|finanzier)", re.I)
+AGENT_MAX_PAGES = 8
+
+
+def get(url):
+    r = requests.get(url, headers=HEADERS, timeout=30)
+    r.raise_for_status()
+    return r.text
+
+
+def resolve_site(profile):
+    """Jacasa profile pages carry a 'zur Webseite' link to the agent's own site."""
+    for a in BeautifulSoup(get(profile), "html.parser").find_all("a", href=True):
+        if "zur webseite" in a.get_text(" ", strip=True).lower() and a["href"].startswith("http"):
+            return a["href"].strip()
+    return None
+
+
+def crawl_agent(name, site):
+    host = urlparse(site).netloc.lower().removeprefix("www.")
+    pages = [site]
+    for a in BeautifulSoup(get(site), "html.parser").find_all("a", href=True):
+        u = urljoin(site, a["href"]).split("#")[0]
+        pu = urlparse(u)
+        if pu.scheme not in ("http", "https") or pu.netloc.lower().removeprefix("www.") != host: continue
+        label = a.get_text(" ", strip=True).lower() + " " + pu.path.lower()
+        if SKIP.search(label) or not KEEP.search(label): continue
+        if u not in pages: pages.append(u)
+    rows, seen = [], set()
+    for pg in pages[:AGENT_MAX_PAGES]:
+        try: text = get(pg)
+        except Exception: continue
+        for g in p_cards(text, pg):
+            if g["url"] not in seen:
+                seen.add(g["url"]); rows.append(g)
+        time.sleep(1.5)
+    out = []
+    for g in rows:
+        title, t = g.get("title", ""), g.get("_text", "")
+        if not (HOUSE.search(title) or (HOUSE.search(t) and not FLAT.search(title))): continue
+        g["mode"] = "rent" if (g.get("price") or 0) < 6000 else "buy"
+        g["_agent"] = True
+        out.append(g)
+    return out
+
+
+def collect_agents(state):
+    sites, rows = state.setdefault("_sites", {}), []
+    for ag in AGENTS:
+        name, site = ag["name"], ag.get("site") or sites.get(ag["name"])
+        if not site and ag.get("profile"):
+            try: site = resolve_site(ag["profile"])
+            except Exception as e: print(f"[agent] {name}: could not read profile ({e})")
+        if not site:
+            print(f"[agent] {name}: no website found"); continue
+        sites[name] = site
+        try: got = crawl_agent(name, site)
+        except Exception as e:
+            print(f"[agent] {name} ({site}): FAILED ({e})"); continue
+        print(f"[agent] {name} ({site}): {len(got)} house listings")
+        for g in got: g["source"] = name
+        rows += got
+    return rows
+
+
+def keep(r):
+    if r.get("_agent") and not r.get("address"): return True
+    hay = (r.get("address", "") + " " + r.get("title", "") + " " + r.get("_text", "")).lower()
+    if r.get("_agent") and re.search(r"\b4639[579]\b", hay): return True   # Bocholt postcodes
+    return not hay.strip() or any(c in hay for c in CITIES)
+
+
 # ---------- dedupe ----------
 def norm(s):
     s = (s or "").lower().replace("straße", "str").replace("strasse", "str")
@@ -231,6 +312,7 @@ def main():
     state_path = ROOT / "data" / "state.json"
     state = json.loads(state_path.read_text())
     tpl = (ROOT / "scraper" / "template.html").read_text()
+    agent_rows = collect_agents(state)
     for mode in ("buy", "rent"):
         raw = []
         for src in (s for s in SOURCES if s["mode"] == mode and s.get("enabled") and not s["url"].startswith("PASTE")):
@@ -242,13 +324,14 @@ def main():
             for r in rows: r["source"] = src["name"]
             raw += rows
             time.sleep(3)
-        raw = [r for r in raw if not (r.get("address", "") + r.get("_text", "")).strip() or any(c in (r.get("address", "") + " " + r.get("title", "") + " " + r.get("_text", "")).lower() for c in CITIES)]
+        raw += [r for r in agent_rows if r["mode"] == mode]
+        raw = [r for r in raw if keep(r)]
         final = merge(raw)
         for l in final:
             l["id"] = hashlib.sha1(keys(l)[0].encode()).hexdigest()[:10]
             l["first_seen"] = state.setdefault(mode + l["id"], TODAY)
             l["is_new"] = l["first_seen"] == TODAY
-            l.pop("_text", None)
+            for k in ("_text", "_agent", "mode"): l.pop(k, None)
         print(f"[{mode}] {len(raw)} raw -> {len(final)} unique")
         d = ROOT / "docs" / mode
         d.mkdir(parents=True, exist_ok=True)
