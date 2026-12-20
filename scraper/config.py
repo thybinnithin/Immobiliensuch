@@ -32,3 +32,10 @@ SOURCES = [
     {"name": "ImmoScout24", "mode": "rent", "enabled": False,
      "url": "https://www.immobilienscout24.de/Suche/de/nordrhein-westfalen/borken-kreis/bocholt/haus-mieten"},
 ]
+_IW = "https://www.immowelt.de/suche/{mode}/haus/{f}nordrhein-westfalen/bocholt-46395/ad08de2281"
+for f in ["einfamilienhaus/", "mit-keller/", "mit-garten/", "mit-parkplatz/", "renovierungsbeduerftig/"]:
+    SOURCES.append({"name": "Immowelt", "mode": "buy", "enabled": True, "url": _IW.format(mode="kaufen", f=f)})
+SOURCES.append({"name": "Immowelt", "mode": "rent", "enabled": True, "url": _IW.format(mode="mieten", f="einfamilienhaus/")})
+for t in ["einfamilienhaus", "doppelhaushaelfte", "reihenhaus", "mehrfamilienhaus"]:
+    SOURCES.append({"name": "Immosuchmaschine", "mode": "buy", "enabled": True,
+                    "url": f"https://www.immosuchmaschine.de/g/46395-bocholt/{t}-kaufen"})
