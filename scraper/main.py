@@ -96,6 +96,7 @@ def p_nextdata(text, base):
 
 
 
+NAV = ("nächste seite", "weiter", "next", "›", "»", "nächste", "zurück", "vorherige seite", "previous")
 PRICE = re.compile(r"(\d{1,3}(?:\.\d{3})+|\d{3,})(?:,\d{1,2})?\s*(?:€|EUR)|(?:€|EUR)\s*(\d{1,3}(?:\.\d{3})+|\d{3,})")
 
 
@@ -119,6 +120,7 @@ def p_cards(text, base):
     for a in soup.find_all("a", href=True):
         if a["href"].startswith(("#", "javascript", "mailto", "tel")): continue
         node, t = a, a.get_text(" ", strip=True)
+        if t.lower() in NAV or t.isdigit(): continue
         for _ in range(5):
             if PRICE.search(t) or node.parent is None: break
             if len(node.parent.find_all("a")) > 3: break   # parent holds several cards: stop
@@ -139,37 +141,54 @@ def p_cards(text, base):
 
 
 def page_url(url, param, n):
-    if n == 1 or not param: return url
     return f"{url}{'&' if '?' in url else '?'}{param}={n}"
 
 
+def load(url, kl):
+    r = requests.get(url, headers=HEADERS, timeout=30)
+    print(f"   {url} -> HTTP {r.status_code}, {len(r.text)} bytes")
+    r.raise_for_status()
+    if kl:
+        got = p_kleinanzeigen(r.text, url)
+    else:
+        got = max([p_jsonld(r.text, url), p_cards(r.text, url), p_nextdata(r.text, url)], key=len)
+    return r.text, got
+
+
+def next_link(text, base):
+    soup = BeautifulSoup(text, "html.parser")
+    a = soup.select_one("a[rel~=next], a.pagination-next")
+    if not a:
+        a = next((x for x in soup.find_all("a", href=True)
+                  if x.get_text(" ", strip=True).lower() in ("nächste seite", "weiter", "next", "›", "»", "nächste")), None)
+    if not a or a["href"].strip() in ("", "#"): return None
+    return urljoin(base, a["href"])
+
+
 def scrape(src):
-    rows, seen, url = [], set(), src["url"]
-    param, kl = src.get("page_param"), "kleinanzeigen" in src["url"]
-    for n in range(1, MAX_PAGES + 1):
-        r = requests.get(url, headers=HEADERS, timeout=30)
-        print(f"   {url} -> HTTP {r.status_code}, {len(r.text)} bytes")
-        r.raise_for_status()
-        text = r.text
-        if kl:
-            got = p_kleinanzeigen(text, url)
-        else:
-            got = max([p_jsonld(text, url), p_cards(text, url), p_nextdata(text, url)], key=len)
-        new = [g for g in got if g["url"] not in seen]
-        seen.update(g["url"] for g in new)
-        rows += new
-        if not got and n == 1:
-            print("   no listings recognised. Page starts with:", BeautifulSoup(text, "html.parser").get_text(" ", strip=True)[:300])
-        if not new: break
-        if kl:
-            nxt = BeautifulSoup(text, "html.parser").select_one("a.pagination-next")
-            if not nxt: break
-            url = urljoin(url, nxt["href"])
-        elif param:
-            url = page_url(src["url"], param, n + 1)
+    kl = "kleinanzeigen" in src["url"]
+    params = src.get("page_param") or []
+    if isinstance(params, str): params = [params]
+    url = src["url"]
+    text, got = load(url, kl)
+    rows, seen = list(got), {g["url"] for g in got}
+    if not got:
+        print("   no listings recognised. Page starts with:", BeautifulSoup(text, "html.parser").get_text(" ", strip=True)[:300])
+        return rows
+    for n in range(2, MAX_PAGES + 1):
+        cands = [c for c in [next_link(text, url)] + [page_url(src["url"], p, n) for p in params] if c]
+        for c in cands:
+            time.sleep(3)
+            try:
+                t2, g2 = load(c, kl)
+            except Exception as e:
+                print("   page failed:", e); continue
+            new = [g for g in g2 if g["url"] not in seen]
+            if new:
+                rows += new; seen.update(g["url"] for g in new); text, url = t2, c
+                break
         else:
             break
-        time.sleep(3)
     return rows
 
 
