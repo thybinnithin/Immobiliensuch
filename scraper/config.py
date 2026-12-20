@@ -27,8 +27,8 @@ SOURCES = [
      "url": "https://www.immosuchmaschine.de/g/46395-bocholt/haus-mieten"},
 
     # --- Kleinanzeigen: paste your own search URLs (Haeuser zum Kauf / zur Miete, Ort Bocholt) ---
-    {"name": "Kleinanzeigen", "mode": "buy", "enabled": True, "url": "PASTE_URL_HERE"},
-    {"name": "Kleinanzeigen", "mode": "rent", "enabled": True, "url": "PASTE_URL_HERE"},
+    {"name": "Kleinanzeigen", "mode": "buy", "enabled": True, "url": "https://www.kleinanzeigen.de/s-haus-kaufen/46397/c208l1850"},
+    {"name": "Kleinanzeigen", "mode": "rent", "enabled": True, "url": "https://www.kleinanzeigen.de/s-wohnung-mieten/46397/c203l1850"},
 
     # --- Blocked from GitHub's servers (HTTP 401), so switched off ---
     {"name": "ImmoScout24", "mode": "buy", "enabled": False,
