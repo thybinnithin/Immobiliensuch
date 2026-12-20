@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>__TITLE__ – Bocholt</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1b;--mut:#6b6b66;--line:#e2e0da;--acc:#1f6f5c;--new:#c2410c}
+@media(prefers-color-scheme:dark){:root{--bg:#161614;--card:#21211e;--ink:#eeede8;--mut:#9a9990;--line:#33332f;--acc:#5fc4a8;--new:#fb923c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+header{padding:1.2rem 1rem .4rem;max-width:1200px;margin:auto;display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;align-items:baseline}
+h1{font-size:1.4rem;margin:0}header small{color:var(--mut)}a{color:var(--acc)}
+.bar{max-width:1200px;margin:auto;padding:.5rem 1rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6rem}
+label{font-size:.75rem;color:var(--mut);display:flex;flex-direction:column;gap:.2rem}
+input,select{padding:.5rem;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}
+.chk{flex-direction:row;align-items:center;gap:.5rem;font-size:.9rem;color:var(--ink)}
+#count{max-width:1200px;margin:auto;padding:.2rem 1rem;color:var(--mut)}
+#grid{max-width:1200px;margin:auto;padding:.5rem 1rem 3rem;display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:1rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.card img{width:100%;height:160px;object-fit:cover;background:var(--line)}
+.b{padding:.8rem;display:flex;flex-direction:column;gap:.35rem;flex:1}
+.p{font-size:1.25rem;font-weight:650}.t{font-size:.9rem}.m{color:var(--mut);font-size:.85rem}
+.new{background:var(--new);color:#fff;font-size:.7rem;padding:.1rem .45rem;border-radius:99px;margin-left:.4rem;vertical-align:middle}
+.src{margin-top:auto;display:flex;gap:.4rem;flex-wrap:wrap}.src a{font-size:.8rem;border:1px solid var(--line);border-radius:99px;padding:.15rem .6rem;text-decoration:none}
+</style></head><body>
+<header><h1>__TITLE__ – Bocholt</h1><small>Updated __UPDATED__ · <a href="__OTHER__">__OTHERLABEL__ instead</a></small></header>
+<div class="bar">
+<label>Search<input id="q" placeholder="street, keyword…"></label>
+<label>Min price €<input id="pmin" type="number" min="0"></label>
+<label>Max price €<input id="pmax" type="number" min="0"></label>
+<label>Min living area m²<input id="amin" type="number" min="0"></label>
+<label>Min plot m²<input id="lmin" type="number" min="0"></label>
+<label>Min rooms<input id="rmin" type="number" min="0" step="0.5"></label>
+<label>Source<select id="src"><option value="">All</option></select></label>
+<label>Sort<select id="sort"><option value="new">Newest first</option><option value="pa">Price ↑</option><option value="pd">Price ↓</option><option value="aa">Area ↓</option></select></label>
+<label class="chk"><input id="newonly" type="checkbox"> New today only</label>
+</div>
+<div id="count"></div><div id="grid"></div>
+<script>
+const D=__DATA__, MODE="__MODE__", $=i=>document.getElementById(i);
+const srcs=[...new Set(D.flatMap(l=>l.links.map(x=>x.source)))].sort();
+srcs.forEach(s=>{const o=document.createElement("option");o.value=o.textContent=s;$("src").append(o)});
+const fmt=n=>n==null?"–":Math.round(n).toLocaleString("de-DE");
+function el(t,c,txt){const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e}
+function render(){
+ const q=$("q").value.toLowerCase(),v=i=>parseFloat($(i).value)||0;
+ let r=D.filter(l=>(!q||(l.title+" "+l.address).toLowerCase().includes(q))
+  &&(!v("pmin")||(l.price||0)>=v("pmin"))&&(!v("pmax")||(l.price&&l.price<=v("pmax")))
+  &&(!v("amin")||(l.area||0)>=v("amin"))&&(!v("lmin")||(l.plot||0)>=v("lmin"))&&(!v("rmin")||(l.rooms||0)>=v("rmin"))
+  &&(!$("src").value||l.links.some(x=>x.source===$("src").value))&&(!$("newonly").checked||l.is_new));
+ const s=$("sort").value,k={pa:(a,b)=>(a.price||9e9)-(b.price||9e9),pd:(a,b)=>(b.price||0)-(a.price||0),aa:(a,b)=>(b.area||0)-(a.area||0),new:(a,b)=>b.first_seen.localeCompare(a.first_seen)};
+ r.sort(k[s]);$("count").textContent=r.length+" of "+D.length+" listings";
+ const g=$("grid");g.replaceChildren(...r.map(l=>{
+  const c=el("div","card");
+  if(l.image){const i=el("img");i.src=l.image;i.loading="lazy";i.alt="";c.append(i)}
+  const b=el("div","b"),p=el("div","p",l.price?fmt(l.price)+" €"+(MODE==="rent"?" / month":""):"Price on request");
+  if(l.is_new)p.append(el("span","new","NEW"));
+  b.append(p,el("div","t",l.title),el("div","m",[l.area&&fmt(l.area)+" m²",l.rooms&&l.rooms+" rooms",l.plot&&fmt(l.plot)+" m² plot"].filter(Boolean).join(" · ")),el("div","m",l.address||""));
+  const s=el("div","src");l.links.forEach(x=>{const a=el("a",null,x.source);a.href=x.url;a.target="_blank";a.rel="noopener";s.append(a)});
+  b.append(s);c.append(b);return c}));
+}
+document.querySelectorAll(".bar input,.bar select").forEach(e=>e.addEventListener("input",render));render();
+</script></body></html>
