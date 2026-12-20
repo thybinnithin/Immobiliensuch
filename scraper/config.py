@@ -24,8 +24,8 @@ SOURCES = [
     {"name": "Nestoria", "mode": "rent", "enabled": False, "page_param": "page",
      "url": "https://www.nestoria.de/haus/mieten/bocholt"},
     # --- Kleinanzeigen: paste your own search URL (Haeuser zum Kauf / zur Miete, Ort Bocholt) ---
-    {"name": "Kleinanzeigen", "mode": "buy", "enabled": True, "url": "PASTE_URL_HERE"},
-    {"name": "Kleinanzeigen", "mode": "rent", "enabled": True, "url": "PASTE_URL_HERE"},
+    {"name": "Kleinanzeigen", "mode": "buy", "enabled": True, "url": "https://www.kleinanzeigen.de/s-haus-kaufen/46397/c208l1850"},
+    {"name": "Kleinanzeigen", "mode": "rent", "enabled": True, "url": "https://www.kleinanzeigen.de/s-wohnung-mieten/46397/c203l1850"},
     # --- Nestoria and ImmoScout24 block GitHub's servers (HTTP 401), so it is off ---
     {"name": "ImmoScout24", "mode": "buy", "enabled": False,
      "url": "https://www.immobilienscout24.de/Suche/de/nordrhein-westfalen/borken-kreis/bocholt/haus-kaufen"},
