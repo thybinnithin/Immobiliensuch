@@ -1,21 +1,34 @@
 # Towns to keep. Add "rhede", "isselburg", "hamminkeln" to widen the search area.
 CITIES = ["bocholt"]
+MAX_PAGES = 4
 
-# One entry per (source, mode). If a source shows 0 listings in the Actions log,
-# open the search on that site in your browser, set your filters, and paste the
-# resulting URL here. Set "enabled": False to switch a source off.
+# "page_param": name of the site's page-number URL parameter (for results over several pages).
+# Set "enabled": False to switch a source off.
 SOURCES = [
-    {"name": "Immowelt", "mode": "buy",
-     "url": "https://www.immowelt.de/suche/bocholt/haeuser/kaufen", "enabled": True},
-    {"name": "Immowelt", "mode": "rent",
-     "url": "https://www.immowelt.de/suche/bocholt/haeuser/mieten", "enabled": True},
-    {"name": "ImmoScout24", "mode": "buy",
-     "url": "https://www.immobilienscout24.de/Suche/de/nordrhein-westfalen/borken-kreis/bocholt/haus-kaufen", "enabled": True},
-    {"name": "ImmoScout24", "mode": "rent",
-     "url": "https://www.immobilienscout24.de/Suche/de/nordrhein-westfalen/borken-kreis/bocholt/haus-mieten", "enabled": True},
-    # Kleinanzeigen: paste your own search URL (category "Häuser zum Kauf" / "Häuser zur Miete", location Bocholt)
-    {"name": "Kleinanzeigen", "mode": "buy", "url": "PASTE_URL_HERE", "enabled": True},
-    {"name": "Kleinanzeigen", "mode": "rent", "url": "PASTE_URL_HERE", "enabled": True},
-    # Local agents / banks with plain HTML or JSON-LD pages can be added the same way.
+    # --- Immowelt ---
+    {"name": "Immowelt", "mode": "buy", "enabled": True, "page_param": "sp",
+     "url": "https://www.immowelt.de/suche/kaufen/haus/nordrhein-westfalen/bocholt-46395/ad08de2281"},
+    {"name": "Immowelt", "mode": "rent", "enabled": True, "page_param": "sp",
+     "url": "https://www.immowelt.de/suche/mieten/haus/nordrhein-westfalen/bocholt-46395/ad08de2281"},
+    {"name": "Immowelt", "mode": "buy", "enabled": True,
+     "url": "https://www.immowelt.de/suche/bocholt/haeuser/kaufen"},
+    {"name": "Immowelt", "mode": "rent", "enabled": True,
+     "url": "https://www.immowelt.de/suche/bocholt/haeuser/mieten"},
+    # --- Aggregators ---
+    {"name": "Immosuchmaschine", "mode": "buy", "enabled": True,
+     "url": "https://www.immosuchmaschine.de/g/46395-bocholt/haus-kaufen"},
+    {"name": "Immosuchmaschine", "mode": "rent", "enabled": True,
+     "url": "https://www.immosuchmaschine.de/g/46395-bocholt/haus-mieten"},
+    {"name": "Nestoria", "mode": "buy", "enabled": True, "page_param": "page",
+     "url": "https://www.nestoria.de/haus/kaufen/bocholt"},
+    {"name": "Nestoria", "mode": "rent", "enabled": True, "page_param": "page",
+     "url": "https://www.nestoria.de/haus/mieten/bocholt"},
+    # --- Kleinanzeigen: paste your own search URL (Haeuser zum Kauf / zur Miete, Ort Bocholt) ---
+    {"name": "Kleinanzeigen", "mode": "buy", "enabled": True, "url": "PASTE_URL_HERE"},
+    {"name": "Kleinanzeigen", "mode": "rent", "enabled": True, "url": "PASTE_URL_HERE"},
+    # --- ImmoScout24 blocks GitHub's servers (HTTP 401), so it is off ---
+    {"name": "ImmoScout24", "mode": "buy", "enabled": False,
+     "url": "https://www.immobilienscout24.de/Suche/de/nordrhein-westfalen/borken-kreis/bocholt/haus-kaufen"},
+    {"name": "ImmoScout24", "mode": "rent", "enabled": False,
+     "url": "https://www.immobilienscout24.de/Suche/de/nordrhein-westfalen/borken-kreis/bocholt/haus-mieten"},
 ]
-MAX_PAGES = 3
