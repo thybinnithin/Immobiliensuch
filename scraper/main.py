@@ -95,26 +95,80 @@ def p_nextdata(text, base):
     return out
 
 
-def fetch(url):
-    r = requests.get(url, headers=HEADERS, timeout=30)
-    r.raise_for_status()
-    return r.text
+
+PRICE = re.compile(r"(\d{1,3}(?:\.\d{3})+|\d{3,})(?:,\d{1,2})?\s*(?:€|EUR)|(?:€|EUR)\s*(\d{1,3}(?:\.\d{3})+|\d{3,})")
+
+
+def parse_text(t):
+    m = PRICE.search(t)
+    rooms = re.search(r"(\d+(?:,\d)?)\s*(?:Zimmer|Zi\b)", t)
+    plot = re.search(r"(\d[\d.]*)\s*m[²2]\s*Grundst", t)
+    area = re.search(r"(\d[\d.]*(?:,\d+)?)\s*m[²2](?!\s*Grundst)", t)
+    ad = re.search(r"([A-ZÄÖÜ][\wäöüß\-]*(?:str\.|straße|strasse|weg|allee|platz|gasse|ring|damm|ufer)\s?\d+\s?[a-zA-Z]?,\s*)?(\d{5}\s+[A-ZÄÖÜ][\wäöüß\-]+)", t) \
+        or re.search(r"[A-ZÄÖÜ][\wäöüß\-]+[ ,]+\(?\d{5}\)?", t)
+    return dict(price=num(m.group(1) or m.group(2)) if m else None,
+                rooms=num(rooms.group(1)) if rooms else None,
+                plot=num(plot.group(1)) if plot else None,
+                area=num(area.group(1)) if area else None,
+                address=ad.group(0).strip() if ad else "")
+
+
+def p_cards(text, base):
+    """Reads each result card's visible text, so it does not depend on CSS class names."""
+    soup, out, seen = BeautifulSoup(text, "html.parser"), [], set()
+    for a in soup.find_all("a", href=True):
+        if a["href"].startswith(("#", "javascript", "mailto", "tel")): continue
+        node, t = a, a.get_text(" ", strip=True)
+        for _ in range(5):
+            if PRICE.search(t) or node.parent is None: break
+            if len(node.parent.find_all("a")) > 3: break   # parent holds several cards: stop
+            node = node.parent
+            t = node.get_text(" ", strip=True)
+        if not t or len(t) > 700 or not PRICE.search(t): continue
+        d = parse_text(t)
+        if not (d["area"] or d["rooms"]): continue
+        url = urljoin(base, a["href"]).split("#")[0]
+        if url in seen: continue
+        seen.add(url)
+        img = node.find("img")
+        title = a.get_text(" ", strip=True)
+        d.update(title=title if len(title) > 12 else t[:100], url=url, _text=t[:400],
+                 image=(img.get("src") or img.get("data-src")) if img else None)
+        out.append(d)
+    return out
+
+
+def page_url(url, param, n):
+    if n == 1 or not param: return url
+    return f"{url}{'&' if '?' in url else '?'}{param}={n}"
 
 
 def scrape(src):
-    url, rows = src["url"], []
-    for page in range(MAX_PAGES):
-        text = fetch(url)
-        if "kleinanzeigen" in url:
+    rows, seen, url = [], set(), src["url"]
+    param, kl = src.get("page_param"), "kleinanzeigen" in src["url"]
+    for n in range(1, MAX_PAGES + 1):
+        r = requests.get(url, headers=HEADERS, timeout=30)
+        print(f"   {url} -> HTTP {r.status_code}, {len(r.text)} bytes")
+        r.raise_for_status()
+        text = r.text
+        if kl:
             got = p_kleinanzeigen(text, url)
-            nxt = BeautifulSoup(text, "html.parser").select_one("a.pagination-next")
-            url_next = urljoin(url, nxt["href"]) if nxt else None
         else:
-            got = p_jsonld(text, url) or p_nextdata(text, url)
-            url_next = None
-        rows += got
-        if not got or not url_next: break
-        url = url_next
+            got = max([p_jsonld(text, url), p_cards(text, url), p_nextdata(text, url)], key=len)
+        new = [g for g in got if g["url"] not in seen]
+        seen.update(g["url"] for g in new)
+        rows += new
+        if not got and n == 1:
+            print("   no listings recognised. Page starts with:", BeautifulSoup(text, "html.parser").get_text(" ", strip=True)[:300])
+        if not new: break
+        if kl:
+            nxt = BeautifulSoup(text, "html.parser").select_one("a.pagination-next")
+            if not nxt: break
+            url = urljoin(url, nxt["href"])
+        elif param:
+            url = page_url(src["url"], param, n + 1)
+        else:
+            break
         time.sleep(3)
     return rows
 
@@ -145,7 +199,7 @@ def merge(listings):
             out.append(l); hit = len(out) - 1
         else:
             o = out[hit]
-            if not any(x["url"] == l["url"] for x in o["links"]):
+            if not any(x["source"] == l["source"] or x["url"] == l["url"] for x in o["links"]):
                 o["links"].append({"source": l["source"], "url": l["url"]})
             for f in ("price", "area", "rooms", "plot", "image"):
                 if not o.get(f) and l.get(f): o[f] = l[f]
@@ -169,12 +223,13 @@ def main():
             for r in rows: r["source"] = src["name"]
             raw += rows
             time.sleep(3)
-        raw = [r for r in raw if not r.get("address") or any(c in (r["address"] + r.get("title", "")).lower() for c in CITIES)]
+        raw = [r for r in raw if not (r.get("address", "") + r.get("_text", "")).strip() or any(c in (r.get("address", "") + " " + r.get("title", "") + " " + r.get("_text", "")).lower() for c in CITIES)]
         final = merge(raw)
         for l in final:
             l["id"] = hashlib.sha1(keys(l)[0].encode()).hexdigest()[:10]
             l["first_seen"] = state.setdefault(mode + l["id"], TODAY)
             l["is_new"] = l["first_seen"] == TODAY
+            l.pop("_text", None)
         print(f"[{mode}] {len(raw)} raw -> {len(final)} unique")
         d = ROOT / "docs" / mode
         d.mkdir(parents=True, exist_ok=True)
