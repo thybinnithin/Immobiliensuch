@@ -5,6 +5,9 @@
 # Towns to keep. To widen the search add e.g. "rhede", "isselburg", "hamminkeln", "borken".
 CITIES = ["bocholt"]
 
+# Use a real browser (Playwright) where plain downloading finds nothing, and for JS-paged portals.
+USE_BROWSER = True
+
 # Max. number of result pages read per source.
 MAX_PAGES = 10
 
@@ -15,15 +18,15 @@ MAX_PAGES = 10
 # ------------------------------------------------------------
 SOURCES = [
     # --- Immowelt ---
-    {"name": "Immowelt", "mode": "buy", "enabled": True, "page_param": ["page", "sp"],
+    {"name": "Immowelt", "mode": "buy", "enabled": True, "browser": True, "page_param": ["page", "sp"],
      "url": "https://www.immowelt.de/suche/kaufen/haus/nordrhein-westfalen/bocholt-46395/ad08de2281"},
-    {"name": "Immowelt", "mode": "rent", "enabled": True, "page_param": ["page", "sp"],
+    {"name": "Immowelt", "mode": "rent", "enabled": True, "browser": True, "page_param": ["page", "sp"],
      "url": "https://www.immowelt.de/suche/mieten/haus/nordrhein-westfalen/bocholt-46395/ad08de2281"},
 
     # --- Immosuchmaschine ---
-    {"name": "Immosuchmaschine", "mode": "buy", "enabled": True, "page_param": ["page", "seite", "p"],
+    {"name": "Immosuchmaschine", "mode": "buy", "enabled": True, "browser": True, "page_param": ["page", "seite", "p"],
      "url": "https://www.immosuchmaschine.de/g/46395-bocholt/haus-kaufen"},
-    {"name": "Immosuchmaschine", "mode": "rent", "enabled": True,
+    {"name": "Immosuchmaschine", "mode": "rent", "enabled": True, "browser": True,
      "url": "https://www.immosuchmaschine.de/g/46395-bocholt/haus-mieten"},
 
     # --- Kleinanzeigen ---
@@ -53,6 +56,7 @@ for _f in ["einfamilienhaus/", "mit-keller/", "mit-garten/", "mit-parkplatz/", "
 SOURCES.append({"name": "Immowelt", "mode": "rent", "enabled": True, "url": _IW.format(mode="mieten", f="einfamilienhaus/")})
 for _t in ["einfamilienhaus", "doppelhaushaelfte", "reihenhaus", "mehrfamilienhaus"]:
     SOURCES.append({"name": "Immosuchmaschine", "mode": "buy", "enabled": True, "page_param": ["page", "seite", "p"],
+                    "browser": _t in ("einfamilienhaus", "doppelhaushaelfte"),
                     "url": f"https://www.immosuchmaschine.de/g/46395-bocholt/{_t}-kaufen"})
 
 # ------------------------------------------------------------
