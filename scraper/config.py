@@ -21,18 +21,19 @@ SOURCES = [
      "url": "https://www.immowelt.de/suche/mieten/haus/nordrhein-westfalen/bocholt-46395/ad08de2281"},
 
     # --- Immosuchmaschine ---
-    {"name": "Immosuchmaschine", "mode": "buy", "enabled": True,
+    {"name": "Immosuchmaschine", "mode": "buy", "enabled": True, "page_param": ["page", "seite", "p"],
      "url": "https://www.immosuchmaschine.de/g/46395-bocholt/haus-kaufen"},
     {"name": "Immosuchmaschine", "mode": "rent", "enabled": True,
      "url": "https://www.immosuchmaschine.de/g/46395-bocholt/haus-mieten"},
 
     # --- Kleinanzeigen ---
     {"name": "Kleinanzeigen", "mode": "buy", "enabled": True,
-     "url": "https://www.kleinanzeigen.de/s-haus-kaufen/bocholt/haus-kaufen/k0c208l1847?srsltid=AY6E962XiuX8Pn6r-fxoVpxmNXs8lHP4dDaIA4PmK0mzAe9UCRRjOLgB"},
-    # Category "Haeuser zur Miete". If this page is empty or wrong, open Kleinanzeigen -> Immobilien ->
-    # Haeuser zur Miete -> Ort "Bocholt" in your browser and paste that URL here.
-    {"name": "Kleinanzeigen", "mode": "rent", "enabled": True,
-     "url": "https://www.kleinanzeigen.de/s-wohnung-mieten/bocholt/wohnung-mieten/k0c203l1847"},
+     "url": "https://www.kleinanzeigen.de/s-haus-kaufen/bocholt/k0c208l1847"},
+    # Houses for rent are listed inside "Mietwohnungen", so we search by keyword and keep houses only.
+    {"name": "Kleinanzeigen", "mode": "rent", "enabled": True, "houses_only": True,
+     "url": "https://www.kleinanzeigen.de/s-wohnung-mieten/bocholt/haus-mieten/k0c203l1847"},
+    {"name": "Kleinanzeigen", "mode": "rent", "enabled": True, "houses_only": True,
+     "url": "https://www.kleinanzeigen.de/s-wohnung-mieten/bocholt/einfamilienhaus/k0c203l1847"},
 
     # --- Blocked from GitHub's servers (HTTP 401), so switched off ---
     {"name": "ImmoScout24", "mode": "buy", "enabled": False,
@@ -51,7 +52,7 @@ for _f in ["einfamilienhaus/", "mit-keller/", "mit-garten/", "mit-parkplatz/", "
     SOURCES.append({"name": "Immowelt", "mode": "buy", "enabled": True, "url": _IW.format(mode="kaufen", f=_f)})
 SOURCES.append({"name": "Immowelt", "mode": "rent", "enabled": True, "url": _IW.format(mode="mieten", f="einfamilienhaus/")})
 for _t in ["einfamilienhaus", "doppelhaushaelfte", "reihenhaus", "mehrfamilienhaus"]:
-    SOURCES.append({"name": "Immosuchmaschine", "mode": "buy", "enabled": True,
+    SOURCES.append({"name": "Immosuchmaschine", "mode": "buy", "enabled": True, "page_param": ["page", "seite", "p"],
                     "url": f"https://www.immosuchmaschine.de/g/46395-bocholt/{_t}-kaufen"})
 
 # ------------------------------------------------------------
@@ -59,7 +60,7 @@ for _t in ["einfamilienhaus", "doppelhaushaelfte", "reihenhaus", "mehrfamilienha
 #  "site":    the agent's own website
 #  "profile": a Jacasa page; the scraper reads the agent's website from its "zur Webseite" link
 #  Houses only; buy/rent is decided by price (under 6,000 EUR = rent).
-#  Removed: Edith Riedel and Immobilien Deppe (their own websites are offline); m² Immobilien = M-Quadrat.
+#  Removed: Hüls and Küppers & Kalter (their servers refuse GitHub), Edith Riedel and Immobilien Deppe (their own websites are offline); m² Immobilien = M-Quadrat.
 # ------------------------------------------------------------
 AGENTS = [
     {"name": "B. Tenbeck", "site": "https://tenbeck.de"},
@@ -71,9 +72,7 @@ AGENTS = [
     {"name": "Max Stellmach real estate", "profile": "https://www.jacasa.de/immobilienmakler/max-stellmach-real-estate-bocholt"},
     {"name": "Volksbank Immobilien", "profile": "https://www.jacasa.de/immobilienmakler/volksbank-bocholt"},
     {"name": "VON POLL Bocholt", "profile": "https://www.jacasa.de/immobilienmakler/von-poll-immobilien-bocholt"},
-    {"name": "Immobilien Hüls", "profile": "https://www.jacasa.de/immobilienmakler/immobilien-huels-bocholt"},
     {"name": "UNLAND Immobilien", "profile": "https://www.jacasa.de/immobilienmakler/unland-immobilien-bvfi-regionaldirektion-bocholt"},
-    {"name": "Küppers & Kalter", "profile": "https://www.jacasa.de/immobilienmakler/kueppers-kalter-immobilien-bocholt"},
     {"name": "Sparkasse Immobilien", "profile": "https://www.jacasa.de/immobilienmakler/sparkasse-immobilien-bocholt"},
     {"name": "Pätzold & Tünte", "profile": "https://www.jacasa.de/immobilienmakler/immobilien-paetzold-hausmeisterservice-tuente-bocholt"},
     {"name": "Barking Immobilien", "profile": "https://www.jacasa.de/immobilienmakler/barking-immobilien-bocholt"},
