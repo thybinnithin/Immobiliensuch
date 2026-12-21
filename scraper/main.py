@@ -166,7 +166,7 @@ def next_link(text, base):
     a = soup.select_one("a[rel~=next], a.pagination-next")
     if not a:
         a = next((x for x in soup.find_all("a", href=True)
-                  if x.get_text(" ", strip=True).lower() in ("nächste seite", "weiter", "next", "›", "»", "nächste")), None)
+                  if {x.get_text(" ", strip=True).lower(), x.get("title", "").strip().lower()} & {"nächste seite", "weiter", "next", "›", "»", "nächste"}), None)
     if not a or a["href"].strip() in ("", "#"): return None
     return urljoin(base, a["href"])
 
@@ -205,6 +205,14 @@ FLAT = re.compile(r"(wohnung|apartment|penthouse|maisonette|garage|stellplatz|b�
 KEEP = re.compile(r"(kauf|miet|angebot|objekt|immobilie|haus|häuser|haeuser|bestand|portfolio|aktuell)", re.I)
 SKIP = re.compile(r"(impressum|datenschutz|kontakt|bewert|verkaufen|team|über-uns|ueber|karriere|blog|ratgeber|agb|jobs|presse|news|wertermittlung|suchprofil|login|cookie|finanzier)", re.I)
 AGENT_MAX_PAGES = 8
+STRONG = re.compile(r"(einfamilien|zweifamilien|mehrfamilien|doppelhaus|reihen\w*haus|bungalow|villa|landhaus|resthof|bauernhaus|stadthaus)", re.I)
+NOHOUSE = re.compile(r"(wohnung|apartment|penthouse|maisonette|büro|gewerbe|lager|praxis|bauland|baugrundstück|stellplatz)", re.I)
+
+
+def is_house(title, text=""):
+    t = re.sub(r"einliegerwohnung", "", title, flags=re.I)
+    if NOHOUSE.search(t) and not STRONG.search(t): return False
+    return bool(HOUSE.search(t) or STRONG.search(text))
 
 
 def get(url):
@@ -254,14 +262,16 @@ def crawl_agent(name, site):
             if g["url"] in seen or SOLD.search(g.get("_text", "")): continue
             seen.add(g["url"]); rows.append(g)
         time.sleep(1.5)
-    out = []
+    out, dropped = [], []
     for g in rows:
         title, t = g.get("title", ""), g.get("_text", "")
-        if not (HOUSE.search(title) or (HOUSE.search(t) and not FLAT.search(title))): continue
+        if not is_house(title, t):
+            dropped.append(title[:45]); continue
         g["mode"] = "rent" if (g.get("price") or 0) < 6000 else "buy"
         g["_agent"] = True
         out.append(g)
     info = f"pages={len(pages)}, cards={len(rows)}"
+    if not out and dropped: info += ", not houses: " + " | ".join(dropped[:3])
     if tech: info += ", mentions: " + "/".join(sorted(tech))
     if frames: info += ", iframes: " + ", ".join(sorted(frames)[:3])
     return out, info
@@ -338,6 +348,8 @@ def main():
         for src in (s for s in SOURCES if s["mode"] == mode and s.get("enabled") and not s["url"].startswith("PASTE")):
             try:
                 rows = scrape(src)
+                if src.get("houses_only"):
+                    rows = [r for r in rows if is_house(r.get("title", ""), r.get("_text", ""))]
                 print(f"[{mode}] {src['name']}: {len(rows)} listings")
             except Exception as e:
                 print(f"[{mode}] {src['name']}: FAILED ({e})"); continue
