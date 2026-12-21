@@ -7,6 +7,10 @@ try:
     from config import AGENTS
 except ImportError:
     AGENTS = []
+try:
+    from config import USE_BROWSER
+except ImportError:
+    USE_BROWSER = True
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 urllib3.disable_warnings()
@@ -132,6 +136,8 @@ def p_cards(text, base):
             node = node.parent
             t = node.get_text(" ", strip=True)
         if not t or len(t) > 700 or not PRICE.search(t): continue
+        if node is not a and any(x is not a and PRICE.search(x.get_text(" ", strip=True)) for x in node.find_all("a")):
+            continue   # the card belongs to another link that carries the price itself
         d = parse_text(t)
         if not (d["area"] or d["rooms"]): continue
         url = urljoin(base, a["href"]).split("#")[0]
@@ -199,6 +205,93 @@ def scrape(src):
 
 
 
+
+# ---------- real browser (Playwright) for JavaScript-driven sites ----------
+_PW = {"pw": None, "browser": None, "ctx": None, "started": None, "ok": True}
+BROWSER_TOTAL = 35 * 60      # seconds the browser may be used per run
+AGENT_BROWSER_BUDGET = 18 * 60
+CONSENT = re.compile(r"(alle akzeptieren|alles akzeptieren|akzeptieren|alle zulassen|zustimmen|einverstanden|accept all)", re.I)
+NEXT_BTN = re.compile(r"^\s*(nächste seite|weiter|mehr ergebnisse|weitere ergebnisse|mehr anzeigen|mehr laden)\s*$", re.I)
+
+
+def _browser():
+    if not _PW["ok"]: return None
+    if _PW["ctx"]: return _PW["ctx"]
+    try:
+        from playwright.sync_api import sync_playwright
+        _PW["pw"] = sync_playwright().start()
+        _PW["browser"] = _PW["pw"].chromium.launch(headless=True)
+        _PW["ctx"] = _PW["browser"].new_context(user_agent=HEADERS["User-Agent"], locale="de-DE",
+                                               viewport={"width": 1366, "height": 900})
+        _PW["started"] = time.time()
+    except Exception as e:
+        print("[browser] not available:", str(e)[:150]); _PW["ok"] = False
+    return _PW["ctx"]
+
+
+def close_browser():
+    for k in ("ctx", "browser"):
+        try: _PW[k] and _PW[k].close()
+        except Exception: pass
+    try: _PW["pw"] and _PW["pw"].stop()
+    except Exception: pass
+    _PW.update(pw=None, browser=None, ctx=None)
+
+
+def _open(url):
+    ctx = _browser()
+    if ctx is None: raise RuntimeError("browser not available")
+    if time.time() - _PW["started"] > BROWSER_TOTAL: raise RuntimeError("browser time budget used up")
+    page = ctx.new_page()
+    page.goto(url, wait_until="domcontentloaded", timeout=45000)
+    try: page.wait_for_load_state("networkidle", timeout=12000)
+    except Exception: pass
+    try: page.get_by_role("button", name=CONSENT).first.click(timeout=2500)   # cookie banner
+    except Exception: pass
+    for _ in range(4):
+        try: page.mouse.wheel(0, 3000); page.wait_for_timeout(700)
+        except Exception: break
+    page.wait_for_timeout(2000)
+    return page
+
+
+def render(url):
+    """Open the page in a real browser. Returns [(html, base_url), ...] for the page and its iframes."""
+    page = _open(url)
+    try:
+        out = [(page.content(), page.url)]
+        for fr in page.frames:
+            if fr == page.main_frame or not fr.url.startswith("http"): continue
+            try: out.append((fr.content(), fr.url))
+            except Exception: pass
+        return out
+    finally:
+        page.close()
+
+
+def scrape_browser(src):
+    """Portal search in a real browser, clicking 'next page' / 'more results' to get past JS paging."""
+    page = _open(src["url"])
+    rows, seen = [], set()
+    try:
+        for n in range(1, MAX_PAGES + 1):
+            text, base = page.content(), page.url
+            got = max([p_jsonld(text, base), p_cards(text, base), p_nextdata(text, base)], key=len)
+            new = [g for g in got if g["url"] not in seen]
+            print(f"   [browser] {src['name']} page {n}: {len(got)} cards, {len(new)} new")
+            if not new: break
+            seen.update(g["url"] for g in new); rows += new
+            nxt = page.get_by_text(NEXT_BTN).first
+            if nxt.count() == 0: break
+            nxt.click(timeout=4000)
+            page.wait_for_timeout(3000)
+    except Exception as e:
+        print("   [browser] stopped:", str(e)[:100])
+    finally:
+        page.close()
+    return rows
+
+
 # ---------- estate-agent websites ----------
 HOUSE = re.compile(r"(einfamilien|zweifamilien|mehrfamilien|doppelhaus|doppelhaushälfte|reihen\w*haus|haus|häuser|bungalow|villa|landhaus|hofstelle|resthof)", re.I)
 FLAT = re.compile(r"(wohnung|apartment|penthouse|maisonette|garage|stellplatz|büro|gewerbe|lager|praxis|grundstück|baugrundstück)", re.I)
@@ -240,28 +333,35 @@ TECH = {"onOffice": r"onoffice", "FlowFact": r"flowfact", "Propstack": r"propsta
 SOLD = re.compile(r"\b(verkauft|vermietet)\b", re.I)
 
 
-def crawl_agent(name, site):
+def fetch_pages(url, browser):
+    return render(url) if browser else [(get(url), url)]
+
+
+def crawl_agent(name, site, browser=False):
     host = urlparse(site).netloc.lower().removeprefix("www.")
-    home, pages = get(site), [site]
-    for a in BeautifulSoup(home, "html.parser").find_all("a", href=True):
-        u = urljoin(site, a["href"]).split("#")[0]
-        pu = urlparse(u)
-        if pu.scheme not in ("http", "https") or pu.netloc.lower().removeprefix("www.") != host: continue
-        label = a.get_text(" ", strip=True).lower() + " " + pu.path.lower()
-        if SKIP.search(label) or not KEEP.search(label): continue
-        if u not in pages: pages.append(u)
-    pages = pages[:AGENT_MAX_PAGES]
+    home_parts = fetch_pages(site, browser)
+    pages = [site]
+    for text, base in home_parts[:1]:
+        for a in BeautifulSoup(text, "html.parser").find_all("a", href=True):
+            u = urljoin(site, a["href"]).split("#")[0]
+            pu = urlparse(u)
+            if pu.scheme not in ("http", "https") or pu.netloc.lower().removeprefix("www.") != host: continue
+            label = a.get_text(" ", strip=True).lower() + " " + pu.path.lower()
+            if SKIP.search(label) or not KEEP.search(label): continue
+            if u not in pages: pages.append(u)
+    pages = pages[:(6 if browser else AGENT_MAX_PAGES)]
     rows, seen, tech, frames = [], set(), set(), set()
     for pg in pages:
-        try: text = home if pg == site else get(pg)
+        try: parts = home_parts if pg == site else fetch_pages(pg, browser)
         except Exception: continue
-        low = text.lower()
-        tech |= {k for k, rx in TECH.items() if re.search(rx, low)}
-        frames |= set(re.findall(r"<iframe[^>]+src=[\"']https?://([^/\"']+)", low))
-        for g in p_cards(text, pg):
-            if g["url"] in seen or SOLD.search(g.get("_text", "")): continue
-            seen.add(g["url"]); rows.append(g)
-        time.sleep(1.5)
+        for text, base in parts:
+            low = text.lower()
+            tech |= {k for k, rx in TECH.items() if re.search(rx, low)}
+            frames |= set(re.findall(r"<iframe[^>]+src=[\"']https?://([^/\"']+)", low))
+            for g in p_cards(text, base):
+                if g["url"] in seen or SOLD.search(g.get("_text", "")): continue
+                seen.add(g["url"]); rows.append(g)
+        if not browser: time.sleep(1.5)
     out, dropped = [], []
     for g in rows:
         title, t = g.get("title", ""), g.get("_text", "")
@@ -278,7 +378,7 @@ def crawl_agent(name, site):
 
 
 def collect_agents(state):
-    sites, rows = state.setdefault("_sites", {}), []
+    sites, rows, t0 = state.setdefault("_sites", {}), [], time.time()
     for ag in AGENTS:
         name, site = ag["name"], ag.get("site") or sites.get(ag["name"])
         if not site and ag.get("profile"):
@@ -287,10 +387,17 @@ def collect_agents(state):
         if not site:
             print(f"[agent] {name}: no website found"); continue
         sites[name] = site
-        try: got, info = crawl_agent(name, site)
-        except Exception as e:
-            print(f"[agent] {name} ({site}): FAILED ({str(e)[:120]})"); continue
-        print(f"[agent] {name} ({site}): {len(got)} house listings ({info})")
+        got, info, mode = [], "", "plain"
+        if not ag.get("browser"):
+            try: got, info = crawl_agent(name, site)
+            except Exception as e: info = f"FAILED ({str(e)[:100]})"
+        if not got and USE_BROWSER and time.time() - t0 < AGENT_BROWSER_BUDGET:
+            try:
+                got2, info2 = crawl_agent(name, site, browser=True)
+                got, info, mode = got2, (info + " -> " if info else "") + info2, "browser"
+            except Exception as e:
+                info += f" -> browser failed ({str(e)[:80]})"
+        print(f"[agent] {name} ({site}): {len(got)} house listings [{mode}] ({info})")
         for g in got: g["source"] = name
         rows += got
     return rows
@@ -348,6 +455,10 @@ def main():
         for src in (s for s in SOURCES if s["mode"] == mode and s.get("enabled") and not s["url"].startswith("PASTE")):
             try:
                 rows = scrape(src)
+                if src.get("browser") and USE_BROWSER:
+                    have = {r["url"] for r in rows}
+                    try: rows += [r for r in scrape_browser(src) if r["url"] not in have]
+                    except Exception as e: print("   [browser] failed:", str(e)[:100])
                 if src.get("houses_only"):
                     rows = [r for r in rows if is_house(r.get("title", ""), r.get("_text", ""))]
                 print(f"[{mode}] {src['name']}: {len(rows)} listings")
@@ -374,6 +485,7 @@ def main():
                .replace("__OTHER__", "../rent/" if mode == "buy" else "../buy/")
                .replace("__OTHERLABEL__", "Rent" if mode == "buy" else "Buy")
                .replace("__UPDATED__", TODAY))
+    close_browser()
     (ROOT / "docs" / "index.html").write_text(
         '<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">'
         '<title>Bocholt houses</title><body style="font:18px system-ui;max-width:30rem;margin:4rem auto;padding:0 1rem">'
