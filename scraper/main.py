@@ -1,6 +1,6 @@
-import json, re, hashlib, time, pathlib, datetime as dt
+import html as htmllib, json, re, hashlib, time, pathlib, datetime as dt
 from urllib.parse import urljoin, urlparse
-import requests
+import requests, urllib3
 from bs4 import BeautifulSoup
 from config import SOURCES, CITIES, MAX_PAGES
 try:
@@ -9,6 +9,7 @@ except ImportError:
     AGENTS = []
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+urllib3.disable_warnings()
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
     "Accept-Language": "de-DE,de;q=0.9,en;q=0.5",
@@ -101,7 +102,7 @@ def p_nextdata(text, base):
 
 
 NAV = ("nächste seite", "weiter", "next", "›", "»", "nächste", "zurück", "vorherige seite", "previous")
-PRICE = re.compile(r"(\d{1,3}(?:\.\d{3})+|\d{3,})(?:,\d{1,2})?\s*(?:€|EUR)|(?:€|EUR)\s*(\d{1,3}(?:\.\d{3})+|\d{3,})")
+PRICE = re.compile(r"(\d{1,3}(?:\.\d{3})+|\d{3,})(?:,\d{1,2})?\s*(?:€|EUR)|(?:€|EUR)\s*(\d{1,3}(?:\.\d{3})+|\d{3,})|(\d{1,3}(?:\.\d{3})+),-")
 
 
 def parse_text(t):
@@ -111,7 +112,7 @@ def parse_text(t):
     area = re.search(r"(\d[\d.]*(?:,\d+)?)\s*m[²2](?!\s*Grundst)", t)
     ad = re.search(r"([A-ZÄÖÜ][\wäöüß\-]*(?:str\.|straße|strasse|weg|allee|platz|gasse|ring|damm|ufer)\s?\d+\s?[a-zA-Z]?,\s*)?(\d{5}\s+[A-ZÄÖÜ][\wäöüß\-]+)", t) \
         or re.search(r"[A-ZÄÖÜ][\wäöüß\-]+[ ,]+\(?\d{5}\)?", t)
-    return dict(price=num(m.group(1) or m.group(2)) if m else None,
+    return dict(price=num(m.group(1) or m.group(2) or m.group(3)) if m else None,
                 rooms=num(rooms.group(1)) if rooms else None,
                 plot=num(plot.group(1)) if plot else None,
                 area=num(area.group(1)) if area else None,
@@ -137,7 +138,8 @@ def p_cards(text, base):
         if url in seen: continue
         seen.add(url)
         img = node.find("img")
-        title = a.get_text(" ", strip=True)
+        h = node.find(["h1", "h2", "h3", "h4"])
+        title = h.get_text(" ", strip=True) if h else a.get_text(" ", strip=True)
         d.update(title=title if len(title) > 12 else t[:100], url=url, _text=t[:400],
                  image=(img.get("src") or img.get("data-src")) if img else None)
         out.append(d)
@@ -153,7 +155,7 @@ def load(url, kl):
     print(f"   {url} -> HTTP {r.status_code}, {len(r.text)} bytes")
     r.raise_for_status()
     if kl:
-        got = p_kleinanzeigen(r.text, url)
+        got = p_kleinanzeigen(r.text, url) or p_cards(r.text, url)
     else:
         got = max([p_jsonld(r.text, url), p_cards(r.text, url), p_nextdata(r.text, url)], key=len)
     return r.text, got
@@ -206,36 +208,51 @@ AGENT_MAX_PAGES = 8
 
 
 def get(url):
-    r = requests.get(url, headers=HEADERS, timeout=30)
-    r.raise_for_status()
-    return r.text
+    for attempt in range(3):
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=30)
+        except requests.exceptions.SSLError:
+            r = requests.get(url, headers=HEADERS, timeout=30, verify=False)
+        if r.status_code in (429, 503) and attempt < 2:
+            time.sleep(15 * (attempt + 1)); continue
+        r.raise_for_status()
+        return r.text
 
 
 def resolve_site(profile):
     """Jacasa profile pages carry a 'zur Webseite' link to the agent's own site."""
     for a in BeautifulSoup(get(profile), "html.parser").find_all("a", href=True):
         if "zur webseite" in a.get_text(" ", strip=True).lower() and a["href"].startswith("http"):
-            return a["href"].strip()
+            return htmllib.unescape(a["href"].strip()).split("?")[0]
     return None
+
+
+TECH = {"onOffice": r"onoffice", "FlowFact": r"flowfact", "Propstack": r"propstack", "immosolve": r"immosolve",
+        "Immowelt": r"immowelt\.de", "ImmoScout24": r"immobilienscout24\.de", "OpenImmo": r"openimmo"}
+SOLD = re.compile(r"\b(verkauft|vermietet)\b", re.I)
 
 
 def crawl_agent(name, site):
     host = urlparse(site).netloc.lower().removeprefix("www.")
-    pages = [site]
-    for a in BeautifulSoup(get(site), "html.parser").find_all("a", href=True):
+    home, pages = get(site), [site]
+    for a in BeautifulSoup(home, "html.parser").find_all("a", href=True):
         u = urljoin(site, a["href"]).split("#")[0]
         pu = urlparse(u)
         if pu.scheme not in ("http", "https") or pu.netloc.lower().removeprefix("www.") != host: continue
         label = a.get_text(" ", strip=True).lower() + " " + pu.path.lower()
         if SKIP.search(label) or not KEEP.search(label): continue
         if u not in pages: pages.append(u)
-    rows, seen = [], set()
-    for pg in pages[:AGENT_MAX_PAGES]:
-        try: text = get(pg)
+    pages = pages[:AGENT_MAX_PAGES]
+    rows, seen, tech, frames = [], set(), set(), set()
+    for pg in pages:
+        try: text = home if pg == site else get(pg)
         except Exception: continue
+        low = text.lower()
+        tech |= {k for k, rx in TECH.items() if re.search(rx, low)}
+        frames |= set(re.findall(r"<iframe[^>]+src=[\"']https?://([^/\"']+)", low))
         for g in p_cards(text, pg):
-            if g["url"] not in seen:
-                seen.add(g["url"]); rows.append(g)
+            if g["url"] in seen or SOLD.search(g.get("_text", "")): continue
+            seen.add(g["url"]); rows.append(g)
         time.sleep(1.5)
     out = []
     for g in rows:
@@ -244,7 +261,10 @@ def crawl_agent(name, site):
         g["mode"] = "rent" if (g.get("price") or 0) < 6000 else "buy"
         g["_agent"] = True
         out.append(g)
-    return out
+    info = f"pages={len(pages)}, cards={len(rows)}"
+    if tech: info += ", mentions: " + "/".join(sorted(tech))
+    if frames: info += ", iframes: " + ", ".join(sorted(frames)[:3])
+    return out, info
 
 
 def collect_agents(state):
@@ -257,10 +277,10 @@ def collect_agents(state):
         if not site:
             print(f"[agent] {name}: no website found"); continue
         sites[name] = site
-        try: got = crawl_agent(name, site)
+        try: got, info = crawl_agent(name, site)
         except Exception as e:
-            print(f"[agent] {name} ({site}): FAILED ({e})"); continue
-        print(f"[agent] {name} ({site}): {len(got)} house listings")
+            print(f"[agent] {name} ({site}): FAILED ({str(e)[:120]})"); continue
+        print(f"[agent] {name} ({site}): {len(got)} house listings ({info})")
         for g in got: g["source"] = name
         rows += got
     return rows
@@ -324,7 +344,7 @@ def main():
             for r in rows: r["source"] = src["name"]
             raw += rows
             time.sleep(3)
-        raw += [r for r in agent_rows if r["mode"] == mode]
+        raw += [dict(r) for r in agent_rows if r["mode"] == mode]
         raw = [r for r in raw if keep(r)]
         final = merge(raw)
         for l in final:
