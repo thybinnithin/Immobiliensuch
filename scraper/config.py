@@ -26,9 +26,13 @@ SOURCES = [
     {"name": "Immosuchmaschine", "mode": "rent", "enabled": True,
      "url": "https://www.immosuchmaschine.de/g/46395-bocholt/haus-mieten"},
 
-    # --- Kleinanzeigen: paste your own search URLs (Haeuser zum Kauf / zur Miete, Ort Bocholt) ---
-    {"name": "Kleinanzeigen", "mode": "buy", "enabled": True, "url": "https://www.kleinanzeigen.de/s-haus-kaufen/46397/c208l1850"},
-    {"name": "Kleinanzeigen", "mode": "rent", "enabled": True, "url": "https://www.kleinanzeigen.de/s-wohnung-mieten/46397/c203l1850"},
+    # --- Kleinanzeigen ---
+    {"name": "Kleinanzeigen", "mode": "buy", "enabled": True,
+     "url": "https://www.kleinanzeigen.de/s-haus-kaufen/bocholt/haus-kaufen/k0c208l1847?srsltid=AY6E962XiuX8Pn6r-fxoVpxmNXs8lHP4dDaIA4PmK0mzAe9UCRRjOLgB"},
+    # Category "Haeuser zur Miete". If this page is empty or wrong, open Kleinanzeigen -> Immobilien ->
+    # Haeuser zur Miete -> Ort "Bocholt" in your browser and paste that URL here.
+    {"name": "Kleinanzeigen", "mode": "rent", "enabled": True,
+     "url": "https://www.kleinanzeigen.de/s-wohnung-mieten/bocholt/wohnung-mieten/k0c203l1847"},
 
     # --- Blocked from GitHub's servers (HTTP 401), so switched off ---
     {"name": "ImmoScout24", "mode": "buy", "enabled": False,
@@ -55,6 +59,7 @@ for _t in ["einfamilienhaus", "doppelhaushaelfte", "reihenhaus", "mehrfamilienha
 #  "site":    the agent's own website
 #  "profile": a Jacasa page; the scraper reads the agent's website from its "zur Webseite" link
 #  Houses only; buy/rent is decided by price (under 6,000 EUR = rent).
+#  Removed: Edith Riedel and Immobilien Deppe (their own websites are offline); m² Immobilien = M-Quadrat.
 # ------------------------------------------------------------
 AGENTS = [
     {"name": "B. Tenbeck", "site": "https://tenbeck.de"},
@@ -73,12 +78,9 @@ AGENTS = [
     {"name": "Pätzold & Tünte", "profile": "https://www.jacasa.de/immobilienmakler/immobilien-paetzold-hausmeisterservice-tuente-bocholt"},
     {"name": "Barking Immobilien", "profile": "https://www.jacasa.de/immobilienmakler/barking-immobilien-bocholt"},
     {"name": "Booms Immobilien", "profile": "https://www.jacasa.de/immobilienmakler/booms-immobilien-bocholt"},
-    {"name": "Edith Riedel Immobilien", "profile": "https://www.jacasa.de/immobilienmakler/edith-riedel-immobilien-bocholt"},
     {"name": "GRENZLAND Immobilien", "profile": "https://www.jacasa.de/immobilienmakler/grenzland-immobilien-bocholt"},
     {"name": "Heselhaus und Partner", "profile": "https://www.jacasa.de/immobilienmakler/heselhaus-und-partner-bocholt"},
-    {"name": "Immobilien Deppe", "profile": "https://www.jacasa.de/immobilienmakler/immobilien-deppe-bocholt"},
     {"name": "LBS Immobilien", "profile": "https://www.jacasa.de/immobilienmakler/lbs-immobilien-bocholt"},
     {"name": "Löwe Immobilien", "profile": "https://www.jacasa.de/immobilienmakler/loewe-immobilien-bocholt"},
-    {"name": "m² Immobilien", "profile": "https://www.jacasa.de/immobilienmakler/m2-immobilien-bocholt"},
     {"name": "Steinkamp Immobilien", "profile": "https://www.jacasa.de/immobilienmakler/steinkamp-immobilien-bocholt"},
 ]
