@@ -5,9 +5,6 @@
 # Towns to keep. To widen the search add e.g. "rhede", "isselburg", "hamminkeln", "borken".
 CITIES = ["bocholt"]
 
-# Use a real browser (Playwright) where plain downloading finds nothing, and for JS-paged portals.
-USE_BROWSER = True
-
 # Max. number of result pages read per source.
 MAX_PAGES = 10
 
@@ -18,15 +15,15 @@ MAX_PAGES = 10
 # ------------------------------------------------------------
 SOURCES = [
     # --- Immowelt ---
-    {"name": "Immowelt", "mode": "buy", "enabled": True, "browser": True, "page_param": ["page", "sp"],
+    {"name": "Immowelt", "mode": "buy", "enabled": True, "page_param": ["page", "sp"],
      "url": "https://www.immowelt.de/suche/kaufen/haus/nordrhein-westfalen/bocholt-46395/ad08de2281"},
-    {"name": "Immowelt", "mode": "rent", "enabled": True, "browser": True, "page_param": ["page", "sp"],
+    {"name": "Immowelt", "mode": "rent", "enabled": True, "page_param": ["page", "sp"],
      "url": "https://www.immowelt.de/suche/mieten/haus/nordrhein-westfalen/bocholt-46395/ad08de2281"},
 
     # --- Immosuchmaschine ---
-    {"name": "Immosuchmaschine", "mode": "buy", "enabled": True, "browser": True, "page_param": ["page", "seite", "p"],
+    {"name": "Immosuchmaschine", "mode": "buy", "enabled": True, "page_param": ["page", "seite", "p"],
      "url": "https://www.immosuchmaschine.de/g/46395-bocholt/haus-kaufen"},
-    {"name": "Immosuchmaschine", "mode": "rent", "enabled": True, "browser": True,
+    {"name": "Immosuchmaschine", "mode": "rent", "enabled": True,
      "url": "https://www.immosuchmaschine.de/g/46395-bocholt/haus-mieten"},
 
     # --- Kleinanzeigen ---
@@ -40,9 +37,9 @@ SOURCES = [
 
     # --- Blocked from GitHub's servers (HTTP 401), so switched off ---
     {"name": "ImmoScout24", "mode": "buy", "enabled": False,
-     "url": "https://www.immobilienscout24.de/Suche/de/nordrhein-westfalen/borken-kreis/bocholt/haus-kaufen"},
+     "url": "https://www.kleinanzeigen.de/s-haus-kaufen/bocholt/haus-kaufen/k0c208l1847?srsltid=AY6E962XiuX8Pn6r-fxoVpxmNXs8lHP4dDaIA4PmK0mzAe9UCRRjOLgB"},
     {"name": "ImmoScout24", "mode": "rent", "enabled": False,
-     "url": "https://www.immobilienscout24.de/Suche/de/nordrhein-westfalen/borken-kreis/bocholt/haus-mieten"},
+     "url": "https://www.kleinanzeigen.de/s-wohnung-mieten/bocholt/wohnung-mieten/k0c203l1847"},
     {"name": "Nestoria", "mode": "buy", "enabled": False, "page_param": "page",
      "url": "https://www.nestoria.de/haus/kaufen/bocholt"},
     {"name": "Nestoria", "mode": "rent", "enabled": False, "page_param": "page",
@@ -54,9 +51,8 @@ _IW = "https://www.immowelt.de/suche/{mode}/haus/{f}nordrhein-westfalen/bocholt-
 for _f in ["einfamilienhaus/", "mit-keller/", "mit-garten/", "mit-parkplatz/", "renovierungsbeduerftig/"]:
     SOURCES.append({"name": "Immowelt", "mode": "buy", "enabled": True, "url": _IW.format(mode="kaufen", f=_f)})
 SOURCES.append({"name": "Immowelt", "mode": "rent", "enabled": True, "url": _IW.format(mode="mieten", f="einfamilienhaus/")})
-for _t in ["einfamilienhaus", "doppelhaushaelfte", "reihenhaus", "mehrfamilienhaus"]:
+for _t in ["einfamilienhaus", "doppelhaushaelfte", "reihenhaus", "mehrfamilienhaus", "zweifamilienhaus", "bungalow", "villa", "bauernhaus", "landhaus"]:
     SOURCES.append({"name": "Immosuchmaschine", "mode": "buy", "enabled": True, "page_param": ["page", "seite", "p"],
-                    "browser": _t in ("einfamilienhaus", "doppelhaushaelfte"),
                     "url": f"https://www.immosuchmaschine.de/g/46395-bocholt/{_t}-kaufen"})
 
 # ------------------------------------------------------------
